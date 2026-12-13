@@ -1,0 +1,58 @@
+name: Build Telesched APK
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["telesched/**", ".github/workflows/telesched.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache TDLib build
+        id: tdcache
+        uses: actions/cache@v4
+        with:
+          path: telesched/tdlib
+          key: tdlib-ba53e6a-arm64-v1
+
+      - name: Build TDLib
+        if: steps.tdcache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y gperf php-cli cmake ninja-build unzip
+          bash telesched/ci/build-tdlib.sh
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build APK
+        run: gradle -p telesched :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: telesched-apk
+          path: telesched/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK as a release (easy download from the phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp telesched/app/build/outputs/apk/debug/app-debug.apk telesched.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest telesched.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Telesched (latest build)" --notes "Latest build of the Telegram scheduler app."

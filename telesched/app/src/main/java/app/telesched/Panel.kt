@@ -186,14 +186,30 @@ class Panel(private val c: Context, private val onClose: (() -> Unit)? = null) :
         addView(e, lp(top = 12))
         val err = label("", 13f, 0xFFE17076.toInt())
         addView(err, lp(top = 6))
-        addView(button("التالي") {
+        val connTv = label(Tg.conn.value, 12f, HINT)
+        addView(connTv, lp(top = 2))
+        ui?.launch { Tg.conn.collect { connTv.text = it } }
+        var pending = false
+        val btn = button("التالي") {}
+        btn.setOnClickListener {
             val v = e.text.toString().trim()
-            if (v.isEmpty()) return@button
+            if (v.isEmpty() || pending) return@setOnClickListener
+            pending = true
             err.text = ""
+            btn.isEnabled = false
+            btn.text = "جارٍ الإرسال… انتظر لحظات"
             ui?.launch(Dispatchers.IO) {
-                try { Tg.call(make(v)) } catch (ex: Exception) { h.post { err.text = ex.message ?: "خطأ" } }
+                try {
+                    Tg.call(make(v))
+                } catch (ex: Exception) {
+                    val m = ex.message ?: "خطأ"
+                    if (!m.contains("Another authorization query")) h.post { err.text = m }
+                } finally {
+                    h.post { pending = false; btn.isEnabled = true; btn.text = "التالي" }
+                }
             }
-        }, lp(hh = dp(50), top = 12))
+        }
+        addView(btn, lp(hh = dp(50), top = 12))
     }
 
     private fun mainScreen() {

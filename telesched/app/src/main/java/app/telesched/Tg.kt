@@ -26,6 +26,7 @@ object Tg {
 
     val auth = MutableStateFlow<TdApi.AuthorizationState?>(null)
     val tick = MutableStateFlow(0)
+    val conn = MutableStateFlow("")
     val chats = ConcurrentHashMap<Long, TdApi.Chat>()
     val files = ConcurrentHashMap<Int, String>()
     private val requested = ConcurrentHashMap.newKeySet<Int>()
@@ -44,6 +45,14 @@ object Tg {
     private fun onUpdate(o: TdApi.Object) {
         when (o) {
             is TdApi.UpdateAuthorizationState -> onAuth(o.authorizationState)
+            is TdApi.UpdateConnectionState -> conn.value = when (o.state) {
+                is TdApi.ConnectionStateReady -> ""
+                is TdApi.ConnectionStateWaitingForNetwork -> "بانتظار الشبكة…"
+                is TdApi.ConnectionStateConnectingToProxy -> "الاتصال عبر البروكسي…"
+                is TdApi.ConnectionStateConnecting -> "جارٍ الاتصال بتيليجرام…"
+                is TdApi.ConnectionStateUpdating -> "جارٍ التحديث…"
+                else -> ""
+            }
             is TdApi.UpdateNewChat -> { chats[o.chat.id] = o.chat; bump() }
             is TdApi.UpdateChatTitle -> { chats[o.chatId]?.title = o.title; bump() }
             is TdApi.UpdateChatPhoto -> { chats[o.chatId]?.photo = o.photo; bump() }
